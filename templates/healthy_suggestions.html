@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Healthy Alternatives - FreshBite{% endblock %}
+
+{% block content %}
+<div class="container menu-section">
+    <h2>Healthy Alternatives for "{{ current_item.name }}"</h2>
+    {% if current_item %}
+        <div class="current-item-summary">
+            <img src="{{ current_item.image_url or url_for('static', filename='placeholder.jpg') }}" alt="{{ current_item.name }}" class="current-item-img">
+            <div class="current-item-details">
+                <h3>Your Choice: {{ current_item.name }}</h3>
+                <p>{{ current_item.description }}</p>
+                <p>Price: ₹{{ current_item.price | round(2) }}</p>
+                <p>Calories: {{ current_item.calories }} Kcal</p>
+                <p>Rating: {{ get_star_rating(current_item.rating) }} ({{ current_item.rating | round(1) }})</p>
+            </div>
+        </div>
+    {% endif %}
+
+    {% if suggestions %}
+        <h3>Consider these healthier options:</h3>
+        <div class="menu-grid">
+            {% for item in suggestions %}
+            <div class="menu-item">
+                <div class="menu-item-header">
+                    <img src="{{ item.image_url or url_for('static', filename='placeholder.jpg') }}" 
+                         alt="{{ item.name }}" class="menu-img">
+                </div>
+                <div class="menu-info">
+                    <h3>{{ item.name }}</h3>
+                    <p class="description">{{ item.description }}</p>
+                    <p class="price">₹{{ item.price | round(2) }}</p>
+                    <div class="details">
+                        <span>
+                            <span class="rating">{{ item.star_rating }}</span>
+                            ({{ item.rating | round(1) }})
+                        </span>
+                        <span>{{ item.calories }} Kcal</span>
+                    </div>
+                    <div class="tags">
+                        <span class="tag healthy">Healthy Choice</span>
+                        {% if item.category_name %}
+                            <span class="tag category">{{ item.category_name }}</span>
+                        {% endif %}
+                    </div>
+                    <a href="{{ url_for('order_item', item_id=item.id) }}" class="button order-btn">Order This</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p>No healthier alternatives found for "{{ current_item.name }}" at this time.</p>
+    {% endif %}
+    <div class="order-success-actions" style="margin-top: 40px;">
+        <a href="{{ url_for('menu') }}" class="button">Back to Menu</a>
+    </div>
+</div>
+{% endblock %}

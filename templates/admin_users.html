@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Manage Users - FreshBite{% endblock %}
+
+{% block content %}
+<div class="container dashboard-section">
+    <h2>Manage Users</h2>
+    <a href="{{ url_for('admin_panel') }}" class="button small">Back to Admin Panel</a>
+
+    {% if users %}
+        <table class="admin-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Username</th>
+                    <th>Email</th>
+                    <th>Registered On</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for user in users %}
+                <tr>
+                    <td>{{ user.id }}</td>
+                    <td>{{ user.username }}</td>
+                    <td>{{ user.email }}</td>
+                    <td>{{ user.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                    <td>
+                        <!-- Add edit/delete actions here -->
+                        <a href="#" class="button small">Edit</a>
+                        <a href="#" class="button small button-danger">Delete</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>No users found.</p>
+    {% endif %}
+</div>
+{% endblock %}

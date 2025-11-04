@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - FreshBite{% endblock %}
+
+{% block content %}
+<div class="container dashboard-section">
+    <h2>Welcome, {{ username }}!</h2>
+    <p>This is your personalized dashboard. Here you can view your past orders, manage your profile, and more.</p>
+    <p>For now, you can <a href="{{ url_for('menu') }}">browse the menu</a> or <a href="{{ url_for('logout') }}">logout</a>.</p>
+
+    <div class="order-history">
+        <h3>Your Past Orders</h3>
+        {% if orders %}
+            {% for order in orders %}
+            <div class="order-card">
+                <div class="order-header">
+                    <h4>Order #{{ order.id }}</h4>
+                    <div class="order-meta">
+                        <p>Ordered on: {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                        <span class="order-status {{ order.status }}">{{ order.status }}</span>
+                    </div>
+                </div>
+                <ul class="order-items">
+                    {% for item in order.items_list %} {# Changed from order.items to order.items_list #}
+                    <li class="order-item">
+                        <img src="{{ item.image_url or url_for('static', filename='placeholder.jpg') }}" alt="{{ item.name }}" class="order-item-img">
+                        <div class="order-item-details">
+                            <h5>{{ item.name }}</h5>
+                            <p>{{ item.quantity }} x ₹{{ item.price_at_order | round(2) }}</p>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                <div class="order-total">
+                    Total: ₹{{ order.total_amount | round(2) }}
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <p>You haven't placed any orders yet. <a href="{{ url_for('menu') }}">Start ordering now!</a></p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

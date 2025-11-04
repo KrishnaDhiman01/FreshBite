@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}Welcome to FreshBite{% endblock %}
+
+{% block content %}
+<div class="container hero">
+    <h1>Welcome to FreshBite!</h1>
+    <p>Your go-to for healthy and convenient food ordering.</p>
+    <a href="{{ url_for('menu') }}" class="button">Browse Our Menu</a>
+    {% if 'loggedin' not in session %}
+    <p style="margin-top: 25px;">Already a member? <a href="{{ url_for('login') }}">Login here</a>.</p>
+    {% endif %}
+</div>
+{% endblock %}

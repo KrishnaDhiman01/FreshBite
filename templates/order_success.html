@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Order Placed!{% endblock %}
+
+{% block content %}
+<div class="container order-success-section">
+    <h2>Order Confirmed!</h2>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <p class="message {{ category }}">{{ message }}</p>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    {% if item %}
+    <img src="{{ item.image_url or url_for('static', filename='placeholder.jpg') }}" alt="{{ item.name }}">
+    <p>You have successfully ordered: <strong>{{ item.name }}</strong></p>
+    <p>Price: <strong>₹{{ item.price | round(2) }}</strong></p>
+    <p>We'll process your order shortly!</p>
+    {% endif %}
+
+    <div class="order-success-actions">
+        <a href="{{ url_for('menu') }}" class="button">Continue Shopping</a>
+        <a href="{{ url_for('dashboard') }}" class="button">Go to Dashboard</a>
+    </div>
+</div>
+{% endblock %}

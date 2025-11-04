@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Our Menu - FreshBite{% endblock %}
+
+{% block content %}
+<div class="container menu-section">
+    <h2>Our Delicious Menu</h2>
+
+    <div class="calorie-filter-form">
+        <form action="{{ url_for('menu') }}" method="GET">
+            <input type="hidden" name="category" value="{{ selected_category_id or '' }}">
+            <label for="min_calories">Min Calories:</label>
+            <input type="number" id="min_calories" name="min_calories" min="0" value="{{ min_calories or '' }}" placeholder="e.g., 200">
+            
+            <label for="max_calories">Max Calories:</label>
+            <input type="number" id="max_calories" name="max_calories" min="0" value="{{ max_calories or '' }}" placeholder="e.g., 500">
+            
+            <button type="submit" class="button small">Apply Filters</button>
+            {% if min_calories or max_calories or selected_category_id %}
+                <a href="{{ url_for('menu') }}" class="button small reset-filter-btn">Reset Filters</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="category-filter">
+        <a href="{{ url_for('menu', min_calories=min_calories or '', max_calories=max_calories or '') }}" 
+           class="button {% if not selected_category_id %}active{% endif %}">All</a>
+        {% for category in categories %}
+            <a href="{{ url_for('menu', category=category.id, min_calories=min_calories or '', max_calories=max_calories or '') }}" 
+               class="button {% if selected_category_id == category.id %}active{% endif %}">
+                {{ category.name }}
+            </a>
+        {% endfor %}
+    </div>
+
+    <div class="menu-grid">
+        {% for item in menu_items %}
+        <div class="menu-item">
+            <div class="menu-item-header">
+                <img src="{{ item.image_url or url_for('static', filename='placeholder.jpg') }}" 
+                     alt="{{ item.name }}" class="menu-img">
+            </div>
+            <div class="menu-info">
+                <h3>{{ item.name }}</h3>
+                <p class="description">{{ item.description }}</p>
+                <p class="price">₹{{ item.price | round(2) }}</p>
+                <div class="details">
+                    <span>
+                        <span class="rating">{{ item.star_rating }}</span>
+                        ({{ item.rating | round(1) }})
+                    </span>
+                    <span>{{ item.calories }} Kcal</span>
+                </div>
+                <div class="tags">
+                    {% if item.is_healthy %}
+                        <span class="tag healthy">Healthy Choice</span>
+                    {% else %}
+                        <span class="tag indulgent">Indulgent</span>
+                    {% endif %}
+                    {% if item.category_name %}
+                        <span class="tag category">{{ item.category_name }}</span>
+                    {% endif %}
+                </div>
+                <div class="menu-item-actions">
+                    <a href="{{ url_for('add_to_cart', item_id=item.id) }}" class="button order-btn">Add to Cart</a>
+                    <a href="{{ url_for('suggest_healthy', item_id=item.id) }}" class="button small suggest-btn">Suggest Healthy Alt.</a>
+                </div>
+            </div>
+        </div>
+        {% else %}
+            <p>No menu items available with the selected filters.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

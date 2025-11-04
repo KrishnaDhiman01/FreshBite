@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Manage Orders - FreshBite{% endblock %}
+
+{% block content %}
+<div class="container dashboard-section">
+    <h2>Manage Orders</h2>
+    <a href="{{ url_for('admin_panel') }}" class="button small">Back to Admin Panel</a>
+
+    {% if orders %}
+        <table class="admin-table">
+            <thead>
+                <tr>
+                    <th>Order ID</th>
+                    <th>Customer</th>
+                    <th>Total Amount</th>
+                    <th>Status</th>
+                    <th>Ordered On</th>
+                    <th>Items</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                <tr>
+                    <td>{{ order.order_id }}</td>
+                    <td>{{ order.username }}</td>
+                    <td>₹{{ order.total_amount | round(2) }}</td>
+                    <td><span class="order-status {{ order.status }}">{{ order.status }}</span></td>
+                    <td>{{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                    <td>{{ order.items_summary | safe }}</td> {# Use 'safe' filter as GROUP_CONCAT returns HTML #}
+                    <td>
+                        <!-- Add view/update status actions here -->
+                        <a href="#" class="button small">View</a>
+                        <a href="#" class="button small">Update Status</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>No orders found.</p>
+    {% endif %}
+</div>
+{% endblock %}
