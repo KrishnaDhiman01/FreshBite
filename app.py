@@ -1,7 +1,6 @@
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 from flask_mysqldb import MySQL
 import MySQLdb.cursors
-from functools import wraps
 
 app = Flask(__name__)
 
@@ -20,6 +19,40 @@ def get_star_rating(rating):
     empty_stars = 5 - full_stars - half_star
     return '⭐' * full_stars + '🌟' * half_star + '☆' * empty_stars
 
+
+def fetch_healthy_suggestions(cursor, current_item, limit=3):
+    if not current_item:
+        return []
+
+    cursor.execute("""
+        SELECT mi.*, c.name AS category_name FROM menu_items mi
+        JOIN categories c ON mi.category_id = c.id
+        WHERE mi.is_healthy = TRUE 
+          AND mi.category_id = %s
+          AND mi.calories < %s
+          AND mi.id != %s
+        ORDER BY mi.rating DESC, mi.calories ASC
+        LIMIT %s
+    """, (current_item['category_id'], current_item['calories'], current_item['id'], limit))
+    suggestions = cursor.fetchall()
+
+    if not suggestions:
+        cursor.execute("""
+            SELECT mi.*, c.name AS category_name FROM menu_items mi
+            JOIN categories c ON mi.category_id = c.id
+            WHERE mi.is_healthy = TRUE 
+              AND mi.calories < %s
+              AND mi.id != %s
+            ORDER BY mi.rating DESC, mi.calories ASC
+            LIMIT %s
+        """, (current_item['calories'], current_item['id'], limit))
+        suggestions = cursor.fetchall()
+
+    for item in suggestions:
+        item['star_rating'] = get_star_rating(item['rating'])
+
+    return suggestions
+
 @app.route('/')
 def index():
     return render_template('index.html')
@@ -32,7 +65,7 @@ def menu():
     categories = cursor.fetchall()
 
     selected_category_id = request.args.get('category', type=int)
-    
+    search_query = request.args.get('q', default='', type=str)
     min_calories = request.args.get('min_calories', type=int)
     max_calories = request.args.get('max_calories', type=int)
     
@@ -56,6 +89,11 @@ def menu():
         query += " AND mi.calories <= %s"
         params.append(max_calories)
 
+    if search_query:
+        like_pattern = f"%{search_query.strip()}%"
+        query += " AND (mi.name LIKE %s OR mi.description LIKE %s)"
+        params.extend([like_pattern, like_pattern])
+
     query += " ORDER BY mi.name"
 
     cursor.execute(query, tuple(params))
@@ -69,6 +107,7 @@ def menu():
                            menu_items=menu_items, 
                            categories=categories, 
                            selected_category_id=selected_category_id,
+                           search_query=search_query,
                            min_calories=min_calories, 
                            max_calories=max_calories)
 
@@ -87,7 +126,6 @@ def login():
             session['loggedin'] = True
             session['id'] = user['id']
             session['username'] = user['username']
-            session['is_admin'] = user['is_admin']
             flash('Logged in successfully!', 'success')
             return redirect(url_for('dashboard'))
         else:
@@ -147,7 +185,7 @@ def dashboard():
 
     cursor.execute("""
         SELECT o.id AS order_id, o.total_amount, o.status, o.created_at,
-               mi.name AS item_name, oi.quantity, oi.price_at_order, mi.image_url
+               mi.name AS item_name, mi.calories, mi.price, oi.quantity, oi.price_at_order, mi.image_url, mi.id AS menu_item_id
         FROM orders o
         JOIN order_items oi ON o.id = oi.order_id
         JOIN menu_items mi ON oi.menu_item_id = mi.id
@@ -166,14 +204,21 @@ def dashboard():
                 'total_amount': row['total_amount'],
                 'status': row['status'],
                 'created_at': row['created_at'],
-                'items_list': []
+                'items_list': [],
+                'total_calories': 0,
+                'total_items': 0
             }
         orders_dict[order_id]['items_list'].append({
+            'id': row['menu_item_id'],
             'name': row['item_name'],
             'quantity': row['quantity'],
             'price_at_order': row['price_at_order'],
-            'image_url': row['image_url']
+            'image_url': row['image_url'],
+            'calories': row['calories'],
+            'current_price': row['price']
         })
+        orders_dict[order_id]['total_calories'] += (row['calories'] or 0) * row['quantity']
+        orders_dict[order_id]['total_items'] += row['quantity']
     
     user_orders = list(orders_dict.values())
 
@@ -237,6 +282,8 @@ def item_details(item_id):
 
     item['star_rating'] = get_star_rating(item['rating'])
 
+    suggestions = fetch_healthy_suggestions(cursor, item)
+
     # Fetch reviews for this item
     cursor.execute("""
         SELECT r.rating, r.comment, r.created_at, u.username 
@@ -255,55 +302,14 @@ def item_details(item_id):
         if user_review:
             user_has_reviewed = True
 
-    return render_template('item_details.html', item=item, reviews=reviews, get_star_rating=get_star_rating, 
-                           user_has_reviewed=user_has_reviewed, user_review=user_review)
+    return render_template('item_details.html',
+                           item=item,
+                           reviews=reviews,
+                           get_star_rating=get_star_rating,
+                           user_has_reviewed=user_has_reviewed,
+                           user_review=user_review,
+                           suggestions=suggestions)
 
-# Admin required decorator
-def admin_required(f):
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        if not session.get('loggedin') or not session.get('is_admin'):
-            flash('Admin access required!', 'error')
-            return redirect(url_for('login'))
-        return f(*args, **kwargs)
-    return decorated_function
-
-@app.route('/admin')
-@admin_required
-def admin_panel():
-    return render_template('admin_panel.html')
-
-@app.route('/admin/users')
-@admin_required
-def admin_view_users():
-    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
-    cursor.execute('SELECT id, username, email, created_at FROM users ORDER BY created_at DESC')
-    users = cursor.fetchall()
-    return render_template('admin_users.html', users=users)
-
-@app.route('/admin/orders')
-@admin_required
-def admin_view_orders():
-    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
-    cursor.execute("""
-        SELECT 
-            o.id AS order_id, 
-            u.username, 
-            o.total_amount, 
-            o.status, 
-            o.created_at,
-            GROUP_CONCAT(mi.name, ' (x', oi.quantity, ')' SEPARATOR '<br>') AS items_summary
-        FROM orders o
-        JOIN users u ON o.user_id = u.id
-        JOIN order_items oi ON o.id = oi.order_id
-        JOIN menu_items mi ON oi.menu_item_id = mi.id
-        GROUP BY o.id, u.username, o.total_amount, o.status, o.created_at
-        ORDER BY o.created_at DESC
-    """)
-    orders = cursor.fetchall()
-    return render_template('admin_orders.html', orders=orders)
-
-# ... (existing imports) ...
 
 @app.before_request
 def initialize_cart():
@@ -414,7 +420,7 @@ def order_success_page(order_id):
     
     cursor.execute("""
         SELECT o.id, o.total_amount, o.created_at, o.status,
-               mi.name, oi.quantity, oi.price_at_order, mi.image_url
+               mi.name, mi.calories, oi.quantity, oi.price_at_order, mi.image_url
         FROM orders o
         JOIN order_items oi ON o.id = oi.order_id
         JOIN menu_items mi ON oi.menu_item_id = mi.id
@@ -432,15 +438,24 @@ def order_success_page(order_id):
         'total_amount': order_details_raw[0]['total_amount'],
         'created_at': order_details_raw[0]['created_at'],
         'status': order_details_raw[0]['status'],
-        'items_list': []
+        'items_list': [],
+        'total_calories': 0,
+        'item_count': 0
     }
     for row in order_details_raw:
+        calories = row['calories'] or 0
+        quantity = row['quantity']
+        price_at_order = row['price_at_order']
         order_details['items_list'].append({
             'name': row['name'],
-            'quantity': row['quantity'],
-            'price_at_order': row['price_at_order'],
+            'quantity': quantity,
+            'price_at_order': price_at_order,
+            'line_total': price_at_order * quantity,
+            'calories': calories,
             'image_url': row['image_url']
         })
+        order_details['total_calories'] += calories * quantity
+        order_details['item_count'] += quantity
     
     return render_template('order_success_detailed.html', order=order_details)
 
@@ -452,6 +467,47 @@ def order_item(item_id):
     return redirect(url_for('add_to_cart', item_id=item_id))
 
 
+@app.route('/reorder/<int:order_id>')
+def reorder_order(order_id):
+    if 'loggedin' not in session:
+        flash('Please log in to reorder your favorites.', 'info')
+        return redirect(url_for('login'))
+
+    user_id = session['id']
+    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
+    cursor.execute("""
+        SELECT mi.id AS item_id, mi.name, mi.price, mi.image_url, oi.quantity
+        FROM orders o
+        JOIN order_items oi ON o.id = oi.order_id
+        JOIN menu_items mi ON oi.menu_item_id = mi.id
+        WHERE o.id = %s AND o.user_id = %s
+    """, (order_id, user_id))
+    order_items = cursor.fetchall()
+
+    if not order_items:
+        flash('We could not find that order for your account.', 'error')
+        return redirect(url_for('dashboard'))
+
+    cart = session.get('cart', [])
+    for item in order_items:
+        existing = next((c for c in cart if c['id'] == item['item_id']), None)
+        if existing:
+            existing['quantity'] += item['quantity']
+        else:
+            cart.append({
+                'id': item['item_id'],
+                'name': item['name'],
+                'price': float(item['price']),
+                'quantity': item['quantity'],
+                'image_url': item['image_url']
+            })
+
+    session['cart'] = cart
+    session.modified = True
+    flash(f"Order #{order_id} items have been added to your cart.", 'success')
+    return redirect(url_for('view_cart'))
+
+
 
 @app.route('/suggest_healthy/<int:item_id>')
 def suggest_healthy(item_id):
@@ -460,106 +516,11 @@ def suggest_healthy(item_id):
     cursor.execute('SELECT * FROM menu_items WHERE id = %s', (item_id,))
     current_item = cursor.fetchone()
 
-    suggestions = []
-    if current_item:
-        cursor.execute("""
-            SELECT mi.*, c.name AS category_name FROM menu_items mi
-            JOIN categories c ON mi.category_id = c.id
-            WHERE mi.is_healthy = TRUE 
-              AND mi.category_id = %s
-              AND mi.calories < %s
-              AND mi.id != %s
-            ORDER BY mi.rating DESC, mi.calories ASC
-            LIMIT 3
-        """, (current_item['category_id'], current_item['calories'], current_item['id']))
-        suggestions = cursor.fetchall()
-        
-        if not suggestions:
-             cursor.execute("""
-                SELECT mi.*, c.name AS category_name FROM menu_items mi
-                JOIN categories c ON mi.category_id = c.id
-                WHERE mi.is_healthy = TRUE 
-                  AND mi.calories < %s
-                  AND mi.id != %s
-                ORDER BY mi.rating DESC, mi.calories ASC
-                LIMIT 3
-            """, (current_item['calories'], current_item['id']))
-             suggestions = cursor.fetchall()
+    suggestions = fetch_healthy_suggestions(cursor, current_item) if current_item else []
 
-        for item in suggestions:
-            item['star_rating'] = get_star_rating(item['rating'])
-            
     return render_template('healthy_suggestions.html', current_item=current_item, suggestions=suggestions, get_star_rating=get_star_rating)
 
 
-@app.route('/admin/reports')
-@admin_required
-def admin_reports():
-    cursor = mysql.connection.cursor(MySQLdb.cursors.DictCursor)
-
-    cursor.execute("""
-        SELECT 
-            SUM(o.total_amount) AS total_revenue,
-            COUNT(DISTINCT o.id) AS total_orders,
-            COUNT(DISTINCT o.user_id) AS total_customers
-        FROM orders o
-    """)
-    overall_sales = cursor.fetchone()
-
-    cursor.execute("""
-        SELECT 
-            mi.name, 
-            mi.image_url,
-            SUM(oi.quantity) AS total_quantity_sold,
-            SUM(oi.quantity * oi.price_at_order) AS item_revenue
-        FROM order_items oi
-        JOIN menu_items mi ON oi.menu_item_id = mi.id
-        GROUP BY mi.id, mi.name, mi.image_url
-        ORDER BY total_quantity_sold DESC
-        LIMIT 10
-    """)
-    top_selling_items = cursor.fetchall()
-
-    cursor.execute("""
-        SELECT 
-            mi.name, 
-            mi.image_url,
-            c.name AS category_name,
-            mi.calories,
-            SUM(oi.quantity) AS total_servings_ordered,
-            SUM(oi.quantity * mi.calories) AS total_calories_consumed_from_item,
-            AVG(mi.rating) AS average_item_rating
-        FROM order_items oi
-        JOIN menu_items mi ON oi.menu_item_id = mi.id
-        LEFT JOIN categories c ON mi.category_id = c.id
-        GROUP BY mi.id, mi.name, mi.image_url, c.name, mi.calories
-        ORDER BY total_calories_consumed_from_item DESC
-        LIMIT 10
-    """)
-    top_calorie_items = cursor.fetchall()
-
-    cursor.execute("""
-        SELECT 
-            SUM(CASE WHEN mi.is_healthy = TRUE THEN oi.quantity ELSE 0 END) AS healthy_servings,
-            SUM(CASE WHEN mi.is_healthy = FALSE THEN oi.quantity ELSE 0 END) AS indulgent_servings,
-            SUM(oi.quantity) AS total_servings
-        FROM order_items oi
-        JOIN menu_items mi ON oi.menu_item_id = mi.id
-    """)
-    health_trend = cursor.fetchone()
-    
-    if health_trend and health_trend['total_servings'] > 0:
-        health_trend['healthy_percentage'] = (health_trend['healthy_servings'] / health_trend['total_servings']) * 100
-        health_trend['indulgent_percentage'] = (health_trend['indulgent_servings'] / health_trend['total_servings']) * 100
-    else:
-        health_trend = {'healthy_servings': 0, 'indulgent_servings': 0, 'total_servings': 0, 'healthy_percentage': 0, 'indulgent_percentage': 0}
-
-
-    return render_template('admin_reports.html',
-                           overall_sales=overall_sales,
-                           top_selling_items=top_selling_items,
-                           top_calorie_items=top_calorie_items,
-                           health_trend=health_trend)
 
 if __name__ == '__main__':
     app.run(debug=True)
