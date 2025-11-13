@@ -26,12 +26,28 @@
                         <div class="order-item-details">
                             <h5>{{ item.name }}</h5>
                             <p>{{ item.quantity }} x ₹{{ item.price_at_order | round(2) }}</p>
+                            <p class="calorie-tag">{{ item.quantity * item.calories }} Kcal</p>
                         </div>
                     </li>
                     {% endfor %}
                 </ul>
-                <div class="order-total">
-                    Total: ₹{{ order.total_amount | round(2) }}
+                <div class="order-summary">
+                    <div>
+                        <span class="summary-label">Items</span>
+                        <span class="summary-value">{{ order.total_items }}</span>
+                    </div>
+                    <div>
+                        <span class="summary-label">Calories</span>
+                        <span class="summary-value">{{ order.total_calories }} Kcal</span>
+                    </div>
+                    <div>
+                        <span class="summary-label">Paid</span>
+                        <span class="summary-value">₹{{ order.total_amount | round(2) }}</span>
+                    </div>
+                </div>
+                <div class="order-actions">
+                    <a href="{{ url_for('reorder_order', order_id=order.id) }}" class="button small">Reorder Favorites</a>
+                    <a href="{{ url_for('order_success_page', order_id=order.id) }}" class="button small secondary-link">View Receipt</a>
                 </div>
             </div>
             {% endfor %}

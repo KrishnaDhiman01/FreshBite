@@ -5,9 +5,22 @@
 <div class="container menu-section">
     <h2>Our Delicious Menu</h2>
 
-    <div class="calorie-filter-form">
-        <form action="{{ url_for('menu') }}" method="GET">
+    <div class="menu-tools">
+        <form class="search-form" action="{{ url_for('menu') }}" method="GET">
             <input type="hidden" name="category" value="{{ selected_category_id or '' }}">
+            <input type="hidden" name="min_calories" value="{{ min_calories or '' }}">
+            <input type="hidden" name="max_calories" value="{{ max_calories or '' }}">
+            <label for="q" class="visually-hidden">Search menu</label>
+            <input type="search" id="q" name="q" value="{{ search_query or '' }}" placeholder="Search dishes or ingredients">
+            <button type="submit" class="button small">Search</button>
+            {% if search_query %}
+                <a href="{{ url_for('menu', category=selected_category_id or '', min_calories=min_calories or '', max_calories=max_calories or '') }}" class="button small reset-filter-btn">Clear Search</a>
+            {% endif %}
+        </form>
+
+        <form class="calorie-filter-form" action="{{ url_for('menu') }}" method="GET">
+            <input type="hidden" name="category" value="{{ selected_category_id or '' }}">
+            <input type="hidden" name="q" value="{{ search_query or '' }}">
             <label for="min_calories">Min Calories:</label>
             <input type="number" id="min_calories" name="min_calories" min="0" value="{{ min_calories or '' }}" placeholder="e.g., 200">
             
@@ -15,22 +28,26 @@
             <input type="number" id="max_calories" name="max_calories" min="0" value="{{ max_calories or '' }}" placeholder="e.g., 500">
             
             <button type="submit" class="button small">Apply Filters</button>
-            {% if min_calories or max_calories or selected_category_id %}
-                <a href="{{ url_for('menu') }}" class="button small reset-filter-btn">Reset Filters</a>
+            {% if min_calories or max_calories or selected_category_id or search_query %}
+                <a href="{{ url_for('menu') }}" class="button small reset-filter-btn">Reset All</a>
             {% endif %}
         </form>
     </div>
 
     <div class="category-filter">
-        <a href="{{ url_for('menu', min_calories=min_calories or '', max_calories=max_calories or '') }}" 
+        <a href="{{ url_for('menu', min_calories=min_calories or '', max_calories=max_calories or '', q=search_query or '') }}" 
            class="button {% if not selected_category_id %}active{% endif %}">All</a>
         {% for category in categories %}
-            <a href="{{ url_for('menu', category=category.id, min_calories=min_calories or '', max_calories=max_calories or '') }}" 
+            <a href="{{ url_for('menu', category=category.id, min_calories=min_calories or '', max_calories=max_calories or '', q=search_query or '') }}" 
                class="button {% if selected_category_id == category.id %}active{% endif %}">
                 {{ category.name }}
             </a>
         {% endfor %}
     </div>
+
+    {% if search_query %}
+        <p class="search-results-info">Showing results for "<strong>{{ search_query }}</strong>"</p>
+    {% endif %}
 
     <div class="menu-grid">
         {% for item in menu_items %}

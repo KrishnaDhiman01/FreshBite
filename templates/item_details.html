@@ -21,10 +21,50 @@
             </div>
             <div class="menu-item-actions" style="margin-top: 20px;">
                 <a href="{{ url_for('add_to_cart', item_id=item.id) }}" class="button order-btn">Add to Cart</a>
-                <a href="{{ url_for('suggest_healthy', item_id=item.id) }}" class="button small suggest-btn">Suggest Healthy Alt.</a>
+                <a href="#healthy-suggestions" class="button small suggest-btn">See Healthy Alternatives</a>
             </div>
         </div>
     </div>
+
+    {% if suggestions %}
+    <section id="healthy-suggestions" class="healthy-suggestions-section">
+        <h3>Healthier Alternatives You Might Love</h3>
+        <p class="section-lead">Handpicked options with fewer calories and strong ratings.</p>
+        <div class="menu-grid">
+            {% for suggestion in suggestions %}
+            <div class="menu-item">
+                <div class="menu-item-header">
+                    <img src="{{ suggestion.image_url or url_for('static', filename='placeholder.jpg') }}" 
+                         alt="{{ suggestion.name }}" class="menu-img">
+                </div>
+                <div class="menu-info">
+                    <h3>{{ suggestion.name }}</h3>
+                    <p class="description">{{ suggestion.description }}</p>
+                    <p class="price">₹{{ suggestion.price | round(2) }}</p>
+                    <div class="details">
+                        <span>
+                            <span class="rating">{{ suggestion.star_rating }}</span>
+                            ({{ suggestion.rating | round(1) }})
+                        </span>
+                        <span>{{ suggestion.calories }} Kcal</span>
+                    </div>
+                    <div class="tags">
+                        <span class="tag healthy">Healthy Choice</span>
+                        {% if suggestion.category_name %}
+                            <span class="tag category">{{ suggestion.category_name }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="menu-item-actions">
+                        <a href="{{ url_for('add_to_cart', item_id=suggestion.id) }}" class="button order-btn">Add to Cart</a>
+                        <a href="{{ url_for('item_details', item_id=suggestion.id) }}" class="button small suggest-btn">View Details</a>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        <a href="{{ url_for('suggest_healthy', item_id=item.id) }}" class="button small secondary-link">See more healthy swaps</a>
+    </section>
+    {% endif %}
 
     <hr style="margin: 50px 0;">
 
